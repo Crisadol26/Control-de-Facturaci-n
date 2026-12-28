@@ -415,6 +415,7 @@ export function InvoiceFormModal({
       igv_pen: pen.igv_pen,
       observaciones: observaciones.trim(),
       estado: editingFactura?.estado ?? 'Pendiente',
+      estado_sunat: editingFactura?.estado_sunat ?? 'Borrador',
     };
 
     onSave(factura, finalItems, Boolean(editingFactura), exportPdfXml);

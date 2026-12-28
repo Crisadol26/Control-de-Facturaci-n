@@ -360,6 +360,7 @@ export function computeFacturaCalculada(
     total_pen: totalPen,
     igv_pen: igvPen,
     estado,
+    estado_sunat: factura.estado_sunat || 'Borrador',
     monto_pagado,
     saldo_pendiente,
     monto_pagado_pen,
@@ -433,13 +434,15 @@ export function syncFacturasEstados(
       calc.estado === f.estado &&
       calc.tipo_cambio === f.tipo_cambio &&
       calc.total_pen === f.total_pen &&
-      calc.igv_pen === f.igv_pen
+      calc.igv_pen === f.igv_pen &&
+      calc.estado_sunat === f.estado_sunat
     ) {
       return f;
     }
     return {
       ...f,
       estado: calc.estado,
+      estado_sunat: calc.estado_sunat,
       tipo_cambio: calc.tipo_cambio,
       total_pen: calc.total_pen,
       igv_pen: calc.igv_pen,

@@ -3,6 +3,7 @@ import type {
   Cliente,
   Compra,
   EmpresaConfig,
+  EstadoSunat,
   Factura,
   FacturaItem,
   Pago,
@@ -136,7 +137,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
     moneda: 'PEN' | 'USD',
     total: number,
     tipoCambio: number,
-    observaciones: string
+    observaciones: string,
+    estado_sunat: EstadoSunat = 'Borrador'
   ): Factura => {
     const fecha_emision = addDaysISO(todayISO, emisionOffsetDays);
     const fecha_vencimiento = addDaysISO(fecha_emision, dias_credito);
@@ -165,6 +167,7 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       igv_pen: pen.igv_pen,
       observaciones,
       estado: 'Pendiente',
+      estado_sunat,
     };
   };
 
@@ -178,7 +181,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'PEN',
       14750.0,
       1.0,
-      'Suministro de tableros eléctricos obra Miraflores'
+      'Suministro de tableros eléctricos obra Miraflores',
+      'Aceptado SUNAT'
     ),
     makeFactura(
       'fac_seed_02',
@@ -189,7 +193,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'PEN',
       8260.0,
       1.0,
-      'Mantenimiento preventivo equipos biomédicos'
+      'Mantenimiento preventivo equipos biomédicos',
+      'Aceptado SUNAT'
     ),
     makeFactura(
       'fac_seed_03',
@@ -200,7 +205,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'PEN',
       5900.0,
       1.0,
-      'Lote de repuestos industriales entrega inmediata'
+      'Lote de repuestos industriales entrega inmediata',
+      'Aceptado SUNAT'
     ),
     makeFactura(
       'fac_seed_04',
@@ -211,7 +217,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'PEN',
       4130.0,
       1.0,
-      'Despacho mensual almacén Ate'
+      'Despacho mensual almacén Ate',
+      'Exportado SFS'
     ),
     makeFactura(
       'fac_seed_05',
@@ -222,7 +229,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'PEN',
       11800.0,
       1.0,
-      'Servicio de instalación de red estructurada'
+      'Servicio de instalación de red estructurada',
+      'Borrador'
     ),
     makeFactura(
       'fac_seed_06',
@@ -233,7 +241,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'PEN',
       23600.0,
       1.0,
-      'Consultoría de seguridad operativa unidad Arequipa'
+      'Consultoría de seguridad operativa unidad Arequipa',
+      'Borrador'
     ),
     makeFactura(
       'fac_seed_07',
@@ -244,7 +253,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'USD',
       3540.0,
       3.755,
-      'Flete refrigerado contenedor Paita - Callao'
+      'Flete refrigerado contenedor Paita - Callao',
+      'Aceptado SUNAT'
     ),
     makeFactura(
       'fac_seed_08',
@@ -255,7 +265,8 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
       'USD',
       2124.0,
       3.745,
-      'Servicio aduanero exportación campaña diciembre'
+      'Servicio aduanero exportación campaña diciembre',
+      'Borrador'
     ),
   ];
 

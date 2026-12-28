@@ -6,6 +6,7 @@ import {
   type Cliente,
   type Compra,
   type EmpresaConfig,
+  type EstadoSunat,
   type Factura,
   type FacturaCalculada,
   type FacturaItem,
@@ -19,9 +20,14 @@ import {
   type StorageMode,
 } from './types/models';
 import {
+  clearSavedSfsDirectoryHandle,
+  downloadBinaryFile,
   downloadTextFile,
+  ensureReadWritePermission,
   getSavedDirectoryHandle,
+  getSavedSfsDirectoryHandle,
   loadWorkspaceFromDirectory,
+  pickSfsDataDirectory,
   pickWorkspaceDirectory,
   writeAllToDirectory,
   writeClientesToDirectory,
@@ -32,6 +38,7 @@ import {
   writePagosToDirectory,
   writeProductosToDirectory,
   writeProveedoresToDirectory,
+  writeSfsFilesToDirectory,
   type FSADirectoryHandle,
 } from './services/fileSystemStorage';
 import {
@@ -47,6 +54,7 @@ import {
   downloadInvoicePdf,
 } from './utils/pdfGenerator';
 import { buildUbl21InvoiceXml } from './utils/ublXmlGenerator';
+import { buildSfsZipBytes, generateSfsBatch } from './utils/sfsGenerator';
 import { buildSeedData } from './data/seedData';
 import { FolderConnectScreen } from './components/FolderConnectScreen';
 import { Layout } from './components/Layout';
@@ -61,6 +69,7 @@ import { PaymentModal } from './components/PaymentModal';
 import { PaymentHistoryModal } from './components/PaymentHistoryModal';
 import { PurchaseFormModal } from './components/PurchaseFormModal';
 import { PurchasePaymentModal } from './components/PurchasePaymentModal';
+import { SfsExportModal, type SfsExportModalMode } from './components/SfsExportModal';
 
 const DEFAULT_FILTROS: FiltrosFacturas = {
   estado: 'todas',
@@ -104,6 +113,10 @@ export default function App() {
   const [storageMode, setStorageMode] = useState<StorageMode>('unconnected');
   const [dirHandle, setDirHandle] = useState<FSADirectoryHandle | null>(null);
   const [savedHandle, setSavedHandle] = useState<FSADirectoryHandle | null>(null);
+  const [sfsDirHandle, setSfsDirHandle] = useState<FSADirectoryHandle | null>(null);
+  const [savedSfsHandle, setSavedSfsHandle] = useState<FSADirectoryHandle | null>(null);
+  const [sfsModalState, setSfsModalState] = useState<SfsExportModalMode | null>(null);
+  const [isSfsExporting, setIsSfsExporting] = useState(false);
   const [connectBusy, setConnectBusy] = useState(false);
   const [connectError, setConnectError] = useState<string | null>(null);
 
@@ -143,9 +156,15 @@ export default function App() {
     }, 4500);
   }, []);
 
-  // Load previously remembered DirectoryHandle from IndexedDB & handle ?autostart=1
+  // Load previously remembered DirectoryHandles from IndexedDB & handle ?autostart=1
   useEffect(() => {
     let active = true;
+
+    getSavedSfsDirectoryHandle().then((handle) => {
+      if (active && handle) {
+        setSavedSfsHandle(handle);
+      }
+    });
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
@@ -159,7 +178,9 @@ export default function App() {
       setCompras(seed.compras);
       setEmpresaConfig(seed.empresaConfig);
       setStorageMode('demo-memory');
-      return;
+      return () => {
+        active = false;
+      };
     }
 
     getSavedDirectoryHandle().then((handle) => {
@@ -780,6 +801,130 @@ export default function App() {
     }
   };
 
+  // SUNAT SFS DATA Folder & Export Handlers
+  const handleLinkSfsFolder = useCallback(async () => {
+    const result = await pickSfsDataDirectory();
+    if (result.status === 'ok') {
+      setSfsDirHandle(result.handle);
+      setSavedSfsHandle(result.handle);
+      showToast(`Carpeta DATA del SFS vinculada: "${result.handle.name}".`);
+      return;
+    }
+    if (result.status === 'cancelled') return;
+    if (result.status === 'unsupported') {
+      showToast(
+        'Tu navegador no soporta la File System Access API. Se usará el modo fallback (.ZIP).',
+        'error'
+      );
+      return;
+    }
+    showToast(result.message, 'error');
+  }, [showToast]);
+
+  const handleReconnectSfsFolder = useCallback(async () => {
+    if (!savedSfsHandle) return;
+    const granted = await ensureReadWritePermission(savedSfsHandle);
+    if (granted) {
+      setSfsDirHandle(savedSfsHandle);
+      showToast(`Carpeta DATA del SFS reconectada: "${savedSfsHandle.name}".`);
+    } else {
+      showToast('Permiso denegado para acceder a la carpeta DATA del SFS.', 'error');
+    }
+  }, [savedSfsHandle, showToast]);
+
+  const handleUnlinkSfsFolder = useCallback(async () => {
+    setSfsDirHandle(null);
+    setSavedSfsHandle(null);
+    await clearSavedSfsDirectoryHandle();
+    showToast('Carpeta DATA del SFS desvinculada. Se usará descarga .ZIP.');
+  }, [showToast]);
+
+  const handleChangeEstadoSunat = (idFactura: string, estadoSunat: EstadoSunat) => {
+    const nextFacturas = facturas.map((f) =>
+      f.id === idFactura ? { ...f, estado_sunat: estadoSunat } : f
+    );
+    setFacturas(nextFacturas);
+    void runDiskWrite('facturas.csv', (h) => writeFacturasToDirectory(h, nextFacturas));
+    const target = facturas.find((f) => f.id === idFactura);
+    showToast(`Estado SUNAT de ${target?.serie_numero ?? 'factura'} actualizado a "${estadoSunat}".`);
+  };
+
+  const handleExecuteSfsExport = useCallback(
+    async (targetFacturas: readonly FacturaCalculada[]) => {
+      if (targetFacturas.length === 0) return;
+      setIsSfsExporting(true);
+      try {
+        const { bundles, allFiles } = generateSfsBatch(targetFacturas, empresaConfig);
+
+        if (sfsDirHandle) {
+          await writeSfsFilesToDirectory(sfsDirHandle, allFiles);
+        } else {
+          const zipBytes = buildSfsZipBytes(allFiles);
+          const zipName =
+            bundles.length === 1
+              ? `${bundles[0].baseName}_SFS.zip`
+              : `Lote_SFS_${getTodayISO()}.zip`;
+          downloadBinaryFile(zipName, zipBytes, 'application/zip');
+        }
+
+        // Transition exported Borrador invoices to 'Exportado SFS' (preserve 'Aceptado SUNAT')
+        const exportedIds = new Set(targetFacturas.map((f) => f.id));
+        const nextFacturas = facturas.map((f) => {
+          if (!exportedIds.has(f.id)) return f;
+          if (f.estado_sunat === 'Aceptado SUNAT') return f;
+          return { ...f, estado_sunat: 'Exportado SFS' as EstadoSunat };
+        });
+
+        setFacturas(nextFacturas);
+        setSfsModalState(null);
+        void runDiskWrite('facturas.csv', (h) => writeFacturasToDirectory(h, nextFacturas));
+
+        if (sfsDirHandle) {
+          showToast(
+            `${bundles.length} factura(s) (${allFiles.length} archivos .CAB/.DET/.TRI/.LEY) guardadas en carpeta SFS "${sfsDirHandle.name}".`
+          );
+        } else {
+          const zipLabel =
+            bundles.length === 1
+              ? `${bundles[0].baseName}_SFS.zip`
+              : `Lote_SFS_${getTodayISO()}.zip`;
+          showToast(
+            `${bundles.length} factura(s) (${allFiles.length} archivos SFS) descargadas en ${zipLabel}.`
+          );
+        }
+      } catch (err: unknown) {
+        showToast(
+          err instanceof Error
+            ? `Error al exportar al SFS: ${err.message}`
+            : 'No se pudieron generar los archivos SFS.',
+          'error'
+        );
+      } finally {
+        setIsSfsExporting(false);
+      }
+    },
+    [empresaConfig, sfsDirHandle, facturas, runDiskWrite, showToast]
+  );
+
+  const handleRequestRowSfsExport = (factura: FacturaCalculada) => {
+    if (factura.estado_sunat !== 'Borrador') {
+      setSfsModalState({ kind: 'single-confirm', factura });
+      return;
+    }
+    void handleExecuteSfsExport([factura]);
+  };
+
+  const handleOpenBatchSfsExport = (
+    targetFacturas: readonly FacturaCalculada[],
+    scopeLabel: string
+  ) => {
+    setSfsModalState({
+      kind: 'batch',
+      facturas: targetFacturas,
+      scopeLabel,
+    });
+  };
+
   const handleGoToInvoicesWithFilter = (
     estado: Extract<
       FiltroEstadoFactura,
@@ -845,6 +990,7 @@ export default function App() {
             facturas={facturasCalculadas}
             clientes={clientes}
             filtros={filtros}
+            sfsFolderName={sfsDirHandle?.name ?? null}
             onChangeFiltros={setFiltros}
             onNewInvoice={openNewInvoiceModal}
             onEditInvoice={(f) => {
@@ -856,6 +1002,9 @@ export default function App() {
             onOpenHistoryModal={(f) => setHistoryFacturaId(f.id)}
             onDownloadPdf={handleDownloadInvoicePdf}
             onDownloadXml={handleDownloadInvoiceXml}
+            onExportSfsRow={handleRequestRowSfsExport}
+            onExportSfsBatch={handleOpenBatchSfsExport}
+            onChangeEstadoSunat={handleChangeEstadoSunat}
           />
         )}
 
@@ -903,6 +1052,8 @@ export default function App() {
           <SettingsView
             storageMode={storageMode}
             folderName={dirHandle?.name ?? null}
+            sfsFolderName={sfsDirHandle?.name ?? null}
+            savedSfsFolderName={savedSfsHandle?.name ?? null}
             data={{
               clientes,
               facturas,
@@ -916,6 +1067,9 @@ export default function App() {
             isSyncing={isSyncing}
             onChangeFolder={handleChangeFolder}
             onRefreshFromFolder={handleRefreshFromFolder}
+            onLinkSfsFolder={handleLinkSfsFolder}
+            onReconnectSfsFolder={handleReconnectSfsFolder}
+            onUnlinkSfsFolder={handleUnlinkSfsFolder}
             onLoadSeedData={handleLoadSeedData}
             onImportJsonBackup={handleImportJsonBackup}
             onSaveEmpresaConfig={handleSaveEmpresaConfig}
@@ -970,6 +1124,17 @@ export default function App() {
         compra={payingCompra}
         onClose={() => setPayingCompraId(null)}
         onConfirmPayment={handleConfirmCompraPayment}
+      />
+
+      {/* SFS SUNAT Export Modal */}
+      <SfsExportModal
+        modalState={sfsModalState}
+        empresaConfig={empresaConfig}
+        sfsFolderName={sfsDirHandle?.name ?? null}
+        isExporting={isSfsExporting}
+        onClose={() => setSfsModalState(null)}
+        onLinkSfsFolder={handleLinkSfsFolder}
+        onConfirmExport={(list) => void handleExecuteSfsExport(list)}
       />
 
       {/* Non-intrusive Toast */}

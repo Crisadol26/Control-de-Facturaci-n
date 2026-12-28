@@ -32,6 +32,14 @@ import {
   serializeProveedoresCsv,
 } from './csv';
 import { amountToSpanishWords, buildUbl21InvoiceXml } from './ublXmlGenerator';
+import {
+  buildSfsBaseFileName,
+  buildSfsZipBytes,
+  generateSfsBatch,
+  generateSfsFilesForInvoice,
+  parseSerieCorrelativo,
+} from './sfsGenerator';
+import { computeCrc32 } from './zipBuilder';
 import type {
   Cliente,
   Compra,
@@ -146,6 +154,7 @@ test('Legacy facturas.csv and compras.csv rows without tipo_cambio safely defaul
   assert.equal(parsedFac[0].tipo_cambio, 1);
   assert.equal(parsedFac[0].total_pen, 1180);
   assert.equal(parsedFac[0].igv_pen, 180);
+  assert.equal(parsedFac[0].estado_sunat, 'Borrador');
 
   const legacyComprasCsv =
     '\uFEFFid;serie_numero;fecha_emision;ruc_proveedor;razon_social;tipo_gasto;dias_credito;fecha_vencimiento;moneda;importe_total;subtotal;igv_credito_fiscal;estado_pago;monto_pagado;observaciones\r\n' +
@@ -187,6 +196,7 @@ test('USD exchange rate (TC) round-trip and SUNAT consolidated PEN metrics + IGV
       igv_pen: 180,
       observaciones: '',
       estado: 'Pendiente',
+      estado_sunat: 'Borrador',
     },
     {
       id: 'f_usd',
@@ -205,14 +215,17 @@ test('USD exchange rate (TC) round-trip and SUNAT consolidated PEN metrics + IGV
       igv_pen: 675.9,
       observaciones: '',
       estado: 'Vencido',
+      estado_sunat: 'Exportado SFS',
     },
   ];
 
-  // Verify CSV preserves tipo_cambio, total_pen, igv_pen
+  // Verify CSV preserves tipo_cambio, total_pen, igv_pen, and estado_sunat
   const roundTrippedFac = parseFacturasCsv(serializeFacturasCsv(facturas));
+  assert.equal(roundTrippedFac[0].estado_sunat, 'Borrador');
   assert.equal(roundTrippedFac[1].tipo_cambio, 3.755);
   assert.equal(roundTrippedFac[1].total_pen, 4430.9);
   assert.equal(roundTrippedFac[1].igv_pen, 675.9);
+  assert.equal(roundTrippedFac[1].estado_sunat, 'Exportado SFS');
 
   const compras: Compra[] = [
     {
@@ -326,6 +339,7 @@ test('vencidas_por_vencer filter returns overdue and due-soon (<=3 days) invoice
     igv_pen: 152.54,
     observaciones: '',
     estado: 'Pendiente',
+    estado_sunat: 'Borrador',
   });
   const enriched = enrichFacturas(
     [
@@ -382,6 +396,7 @@ test('UBL 2.1 XML generator produces valid draft XML with items, SUNAT tags, and
     igv_pen: 212.87,
     observaciones: 'Pago de deducible',
     estado: 'Pendiente',
+    estado_sunat: 'Borrador',
   };
   const items: FacturaItem[] = [
     {
@@ -424,4 +439,126 @@ test('UBL 2.1 XML generator produces valid draft XML with items, SUNAT tags, and
     },
   ];
   assert.deepEqual(parseProveedoresCsv(serializeProveedoresCsv(provs))[0], provs[0]);
+});
+
+test('SUNAT SFS generator produces valid .CAB, .DET, .TRI, .LEY flat files and valid PKWARE .ZIP', () => {
+  assert.deepEqual(parseSerieCorrelativo('F001-000412'), {
+    serie: 'F001',
+    correlativo: '00000412',
+  });
+  assert.equal(
+    buildSfsBaseFileName('20609451280', 'F002-84'),
+    '20609451280-01-F002-00000084'
+  );
+
+  const empresa: EmpresaConfig = {
+    razon_social: 'Soluciones Industriales del Pacífico S.A.C.',
+    ruc: '20609451280',
+    direccion: 'Av. Javier Prado Este 4200, Surco - Lima',
+    telefono: '+51 987 654 321',
+    correo: 'facturacion@solucionespacifico.pe',
+    tipo_cambio_defecto: 3.755,
+  };
+
+  const fac: Factura = {
+    id: 'fac_sfs_1',
+    serie_numero: 'F002-000451',
+    fecha_emision: '2026-10-20',
+    ruc_cliente: '20602872760',
+    razon_social: 'LOS OLIVOS | VILLACURI S.A.C.',
+    dias_credito: 30,
+    fecha_vencimiento: '2026-11-19',
+    moneda: 'USD',
+    importe_total: 371.66,
+    subtotal: 314.97,
+    igv: 56.69,
+    tipo_cambio: 3.755,
+    total_pen: 1395.58,
+    igv_pen: 212.87,
+    observaciones: 'Orden de servicio 0001/0084571',
+    estado: 'Pendiente',
+    estado_sunat: 'Borrador',
+  };
+
+  const items: FacturaItem[] = [
+    {
+      id: 'it_sfs_1',
+      id_factura: 'fac_sfs_1',
+      serie_numero: 'F002-000451',
+      orden: 1,
+      cantidad: 1,
+      unidad_medida: 'NIU/UND',
+      codigo_producto: 'DED-001',
+      descripcion: 'DEDUCIBLE | POR SINIESTRO',
+      precio_unitario: 314.97,
+      importe: 314.97,
+    },
+  ];
+
+  const enriched = enrichFacturas([fac], [], '2026-10-20', items)[0];
+  const bundle = generateSfsFilesForInvoice(enriched, empresa);
+
+  assert.equal(bundle.baseName, '20609451280-01-F002-00000451');
+  assert.deepEqual(
+    bundle.files.map((f) => f.fileName),
+    [
+      '20609451280-01-F002-00000451.CAB',
+      '20609451280-01-F002-00000451.DET',
+      '20609451280-01-F002-00000451.TRI',
+      '20609451280-01-F002-00000451.LEY',
+    ]
+  );
+
+  // Ensure UTF-8 WITHOUT BOM (critical for SUNAT SFS parser)
+  for (const file of bundle.files) {
+    assert.ok(!file.content.startsWith(UTF8_BOM), `${file.fileName} must not include BOM`);
+  }
+
+  const cab = bundle.files.find((f) => f.ext === 'CAB')!.content.trim();
+  const cabCols = cab.split('|');
+  assert.equal(cabCols[0], '0101');
+  assert.equal(cabCols[1], '2026-10-20');
+  assert.equal(cabCols[3], '2026-11-19');
+  assert.equal(cabCols[4], '0000');
+  assert.equal(cabCols[5], '6');
+  assert.equal(cabCols[6], '20602872760');
+  assert.equal(cabCols[7], 'LOS OLIVOS VILLACURI S.A.C.'); // pipe sanitized
+  assert.equal(cabCols[8], 'USD');
+  assert.equal(cabCols[9], '56.69');
+  assert.equal(cabCols[10], '314.97');
+  assert.equal(cabCols[11], '371.66');
+  assert.equal(cabCols[15], '371.66');
+
+  const det = bundle.files.find((f) => f.ext === 'DET')!.content.trim();
+  const detCols = det.split('|');
+  assert.equal(detCols[0], 'NIU');
+  assert.equal(detCols[1], '1.00');
+  assert.equal(detCols[2], 'DED-001');
+  assert.equal(detCols[4], 'DEDUCIBLE POR SINIESTRO');
+  assert.equal(detCols[5], '314.9700');
+  assert.equal(detCols[6], '56.69');
+  assert.equal(detCols[7], '1000');
+  assert.equal(detCols[8], '56.69');
+  assert.equal(detCols[9], '314.97');
+  assert.equal(detCols[10], 'IGV');
+  assert.equal(detCols[11], 'VAT');
+  assert.equal(detCols[12], '10');
+  assert.equal(detCols[13], '18.00');
+  assert.equal(detCols[33], '371.66');
+  assert.equal(detCols[34], '314.97');
+
+  const tri = bundle.files.find((f) => f.ext === 'TRI')!.content.trim();
+  assert.equal(tri, '1000|IGV|VAT|314.97|56.69|');
+
+  const ley = bundle.files.find((f) => f.ext === 'LEY')!.content.trim();
+  assert.equal(ley, '1000|TRESCIENTOS SETENTA Y UNO CON 66/100 DOLARES AMERICANOS|');
+
+  // Verify ZIP builder integrity (local header PK\x03\x04, central dir, EOCD, CRC32)
+  assert.equal(computeCrc32(new TextEncoder().encode('123456789')), 0xcbf43926);
+  const batch = generateSfsBatch([enriched], empresa);
+  const zipBytes = buildSfsZipBytes(batch.allFiles);
+  const view = new DataView(zipBytes.buffer);
+  assert.equal(view.getUint32(0, true), 0x04034b50); // PK\x03\x04
+  assert.equal(view.getUint32(zipBytes.length - 22, true), 0x06054b50); // EOCD PK\x05\x06
+  assert.equal(view.getUint16(zipBytes.length - 12, true), 4); // 4 entries in ZIP
 });

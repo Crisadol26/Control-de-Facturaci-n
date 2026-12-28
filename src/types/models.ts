@@ -4,6 +4,14 @@ export type DashboardCurrencyView = 'CONSOLIDADO_PEN' | 'PEN' | 'USD';
 
 export type EstadoFactura = 'Pagado' | 'Pago Parcial' | 'Pendiente' | 'Vencido';
 
+export type EstadoSunat = 'Borrador' | 'Exportado SFS' | 'Aceptado SUNAT';
+
+export const ESTADOS_SUNAT: readonly EstadoSunat[] = [
+  'Borrador',
+  'Exportado SFS',
+  'Aceptado SUNAT',
+] as const;
+
 export type MedioPago =
   | 'Transferencia'
   | 'Yape/Plin'
@@ -125,6 +133,7 @@ export interface Factura {
   igv_pen: number; // igv * tipo_cambio
   observaciones: string;
   estado: EstadoFactura;
+  estado_sunat: EstadoSunat;
 }
 
 export interface Compra {

@@ -58,6 +58,7 @@ const IDB_NAME = 'kipucobro_workspace_db';
 const IDB_VERSION = 1;
 const IDB_STORE = 'handles';
 const IDB_KEY = 'lastDirectoryHandle';
+const IDB_SFS_KEY = 'sfsDataDirectoryHandle';
 
 export function isFileSystemAccessSupported(): boolean {
   if (typeof window === 'undefined') return false;
@@ -137,6 +138,52 @@ export async function clearSavedDirectoryHandle(): Promise<void> {
   }
 }
 
+export async function saveSfsDirectoryHandle(handle: FSADirectoryHandle): Promise<void> {
+  try {
+    const db = await openHandleDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).put(handle, IDB_SFS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Non-fatal in sandboxed contexts
+  }
+}
+
+export async function getSavedSfsDirectoryHandle(): Promise<FSADirectoryHandle | null> {
+  try {
+    const db = await openHandleDb();
+    const handle = await new Promise<FSADirectoryHandle | null>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readonly');
+      const req = tx.objectStore(IDB_STORE).get(IDB_SFS_KEY);
+      req.onsuccess = () => resolve((req.result as FSADirectoryHandle | undefined) ?? null);
+      req.onerror = () => reject(req.error);
+    });
+    db.close();
+    return handle;
+  } catch {
+    return null;
+  }
+}
+
+export async function clearSavedSfsDirectoryHandle(): Promise<void> {
+  try {
+    const db = await openHandleDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(IDB_STORE, 'readwrite');
+      tx.objectStore(IDB_STORE).delete(IDB_SFS_KEY);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  } catch {
+    // Ignore cleanup errors
+  }
+}
+
 export async function ensureReadWritePermission(
   handle: FSADirectoryHandle
 ): Promise<boolean> {
@@ -203,6 +250,51 @@ export async function pickWorkspaceDirectory(): Promise<PickDirectoryResult> {
         err instanceof Error
           ? err.message
           : 'No se pudo acceder a la carpeta seleccionada.',
+    };
+  }
+}
+
+export async function pickSfsDataDirectory(): Promise<PickDirectoryResult> {
+  const win = window as WindowWithFSA;
+  if (typeof win.showDirectoryPicker !== 'function') {
+    return { status: 'unsupported' };
+  }
+
+  try {
+    const handle = await win.showDirectoryPicker({
+      id: 'factucontrol-sfs-data-folder',
+      mode: 'readwrite',
+    });
+
+    const granted = await ensureReadWritePermission(handle);
+    if (!granted) {
+      return {
+        status: 'error',
+        message: 'Se requieren permisos de escritura en la carpeta DATA del SFS.',
+      };
+    }
+
+    await saveSfsDirectoryHandle(handle);
+    return { status: 'ok', handle };
+  } catch (err: unknown) {
+    if (err instanceof DOMException) {
+      if (err.name === 'AbortError') {
+        return { status: 'cancelled' };
+      }
+      if (err.name === 'SecurityError') {
+        return {
+          status: 'blocked',
+          message:
+            'El navegador bloqueó el selector de carpetas en vista previa embebida. Usa la app en una pestaña independiente o localhost, o deja el modo fallback (.ZIP).',
+        };
+      }
+    }
+    return {
+      status: 'error',
+      message:
+        err instanceof Error
+          ? err.message
+          : 'No se pudo acceder a la carpeta DATA del SFS.',
     };
   }
 }
@@ -431,12 +523,47 @@ export function writeAllToDirectory(
   });
 }
 
+export function writeSfsFilesToDirectory(
+  sfsDirHandle: FSADirectoryHandle,
+  files: ReadonlyArray<{ fileName: string; content: string }>
+): Promise<void> {
+  return enqueueWrite(async () => {
+    const granted = await ensureReadWritePermission(sfsDirHandle);
+    if (!granted) {
+      throw new Error(
+        'Permiso denegado para escribir en la carpeta DATA del SFS. Vuelve a vincularla en Configuración.'
+      );
+    }
+    for (const file of files) {
+      await writeTextToFile(sfsDirHandle, file.fileName, file.content);
+    }
+  });
+}
+
 export function downloadTextFile(
   fileName: string,
   content: string,
   mimeType: string
 ): void {
   const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function downloadBinaryFile(
+  fileName: string,
+  bytes: Uint8Array,
+  mimeType: string
+): void {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy.buffer], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;

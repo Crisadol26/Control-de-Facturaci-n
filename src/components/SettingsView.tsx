@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  Archive,
   Building2,
   Database,
   Download,
   FileJson,
   FileSpreadsheet,
+  FolderCheck,
+  FolderOpen,
   FolderSync,
   RefreshCw,
   Save,
+  Unlink,
   Upload,
 } from 'lucide-react';
 import {
@@ -32,10 +36,15 @@ import { getTodayISO, isValidRuc, round3 } from '../utils/finance';
 interface SettingsViewProps {
   storageMode: StorageMode;
   folderName: string | null;
+  sfsFolderName: string | null;
+  savedSfsFolderName: string | null;
   data: AppDataSnapshot;
   isSyncing: boolean;
   onChangeFolder: () => void;
   onRefreshFromFolder: () => void;
+  onLinkSfsFolder: () => void;
+  onReconnectSfsFolder: () => void;
+  onUnlinkSfsFolder: () => void;
   onLoadSeedData: () => void;
   onImportJsonBackup: (snapshot: AppDataSnapshot) => void;
   onSaveEmpresaConfig: (config: EmpresaConfig) => void;
@@ -44,10 +53,15 @@ interface SettingsViewProps {
 export function SettingsView({
   storageMode,
   folderName,
+  sfsFolderName,
+  savedSfsFolderName,
   data,
   isSyncing,
   onChangeFolder,
   onRefreshFromFolder,
+  onLinkSfsFolder,
+  onReconnectSfsFolder,
+  onUnlinkSfsFolder,
   onLoadSeedData,
   onImportJsonBackup,
   onSaveEmpresaConfig,
@@ -423,6 +437,90 @@ export function SettingsView({
             <span className="text-slate-500 block">Pagos y crédito fiscal</span>
             <strong className="text-slate-900 text-sm mt-0.5 block font-mono tabular-nums">
               {data.pagos.length} pagos · {data.compras.length} compras · {data.proveedores.length} prov.
+            </strong>
+          </div>
+        </div>
+      </section>
+
+      {/* 2B. Carpeta DATA del Facturador SUNAT (SFS) */}
+      <section className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <h2 className="text-base font-semibold text-slate-900 flex items-center gap-2">
+              {sfsFolderName ? (
+                <FolderCheck className="w-4 h-4 text-emerald-700" />
+              ) : (
+                <FolderOpen className="w-4 h-4 text-slate-600" />
+              )}
+              <span>Facturador SUNAT (SFS) — Carpeta DATA</span>
+            </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Opcional: vincula la carpeta <code className="font-mono">sunat_archivos\sfs\DATA\</code> de tu PC para escribir directamente los archivos planos{' '}
+              <code className="font-mono">.CAB</code>, <code className="font-mono">.DET</code>,{' '}
+              <code className="font-mono">.TRI</code> y <code className="font-mono">.LEY</code> (UTF-8 separados por <code className="font-mono">|</code>). Si no la vinculas, se descargará un archivo <code className="font-mono">.ZIP</code> automáticamente.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {!sfsFolderName && savedSfsFolderName && (
+              <button
+                type="button"
+                onClick={onReconnectSfsFolder}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-blue-300 bg-blue-50 hover:bg-blue-100 text-xs font-semibold text-blue-900 whitespace-nowrap cursor-pointer"
+              >
+                <FolderCheck className="w-3.5 h-3.5" />
+                <span>Reconectar: {savedSfsFolderName}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onLinkSfsFolder}
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              <span>
+                {sfsFolderName ? 'Cambiar carpeta DATA del SFS' : 'Vincular carpeta DATA del SFS'}
+              </span>
+            </button>
+            {sfsFolderName && (
+              <button
+                type="button"
+                onClick={onUnlinkSfsFolder}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-slate-700 whitespace-nowrap cursor-pointer"
+              >
+                <Unlink className="w-3.5 h-3.5" />
+                <span>Desvincular</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+          <div
+            className={`p-3.5 rounded-lg border ${
+              sfsFolderName
+                ? 'bg-emerald-50/70 border-emerald-200'
+                : 'bg-slate-50 border-slate-200/80'
+            }`}
+          >
+            <span className="text-slate-500 block">Estado de destino SFS</span>
+            <strong className="text-slate-900 text-sm mt-0.5 flex items-center gap-1.5">
+              {sfsFolderName ? (
+                <>
+                  <FolderCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span>Vinculada: {sfsFolderName}</span>
+                </>
+              ) : (
+                <>
+                  <Archive className="w-4 h-4 text-slate-600 shrink-0" />
+                  <span>No vinculada (modo fallback .ZIP)</span>
+                </>
+              )}
+            </strong>
+          </div>
+          <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200/80">
+            <span className="text-slate-500 block">Nomenclatura generada (Facturas Tipo 01)</span>
+            <strong className="text-slate-900 text-xs mt-1 block font-mono">
+              {data.empresaConfig.ruc || '{RUC_EMISOR}'}-01-F001-00000001.{'{CAB,DET,TRI,LEY}'}
             </strong>
           </div>
         </div>

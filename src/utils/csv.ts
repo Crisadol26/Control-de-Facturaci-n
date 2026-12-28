@@ -2,6 +2,7 @@ import type {
   Cliente,
   Compra,
   EstadoFactura,
+  EstadoSunat,
   Factura,
   FacturaItem,
   MedioPago,
@@ -63,6 +64,7 @@ export const FACTURAS_HEADERS = [
   'igv_pen',
   'observaciones',
   'estado',
+  'estado_sunat',
 ] as const;
 
 export const FACTURA_ITEMS_HEADERS = [
@@ -287,6 +289,13 @@ function parseSafeEstado(raw: string | undefined): EstadoFactura {
   return 'Pendiente';
 }
 
+export function parseSafeEstadoSunat(raw: string | undefined): EstadoSunat {
+  const val = (raw ?? '').trim().toLowerCase();
+  if (val === 'aceptado sunat' || val === 'aceptado') return 'Aceptado SUNAT';
+  if (val === 'exportado sfs' || val === 'exportado' || val === 'enviado') return 'Exportado SFS';
+  return 'Borrador';
+}
+
 function parseSafeMedioPago(raw: string | undefined): MedioPago {
   const val = (raw ?? '').trim();
   const matched = MEDIOS_PAGO.find((m) => m.toLowerCase() === val.toLowerCase());
@@ -403,6 +412,7 @@ export function serializeFacturasCsv(facturas: readonly Factura[]): string {
         igv_pen: igvPen.toFixed(2),
         observaciones: f.observaciones,
         estado: f.estado,
+        estado_sunat: f.estado_sunat || 'Borrador',
       };
     })
   );
@@ -466,6 +476,7 @@ export function parseFacturasCsv(content: string, fallbackUsdTc = 3.75): Factura
       igv_pen: igvPen,
       observaciones: row.observaciones || '',
       estado: parseSafeEstado(row.estado),
+      estado_sunat: parseSafeEstadoSunat(row.estado_sunat),
     });
   });
 
