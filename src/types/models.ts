@@ -293,6 +293,6 @@ export interface AppDataSnapshot {
 export interface AppBackupPayload {
   version: string;
   exportedAt: string;
-  app: 'KipuCobro';
+  app: 'FactuControl' | 'KipuCobro';
   data: AppDataSnapshot;
 }

@@ -39,10 +39,10 @@ export function FolderConnectScreen({
       <header className="max-w-5xl w-full mx-auto flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm tracking-tight">
-            KC
+            FC
           </div>
           <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap">
-            KipuCobro
+            FactuControl
           </span>
         </div>
         <span className="text-xs text-slate-500">
@@ -62,7 +62,7 @@ export function FolderConnectScreen({
                 Vincula tu carpeta de trabajo para empezar
               </h1>
               <p className="text-base text-slate-600 leading-relaxed max-w-xl">
-                KipuCobro lee y guarda automáticamente tus registros en archivos CSV compatibles con Excel en español (<code className="font-mono text-xs text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">clientes.csv</code>, <code className="font-mono text-xs text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">facturas.csv</code> y <code className="font-mono text-xs text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">pagos.csv</code>) directamente en tu disco duro.
+                FactuControl lee y guarda automáticamente tus registros en archivos CSV compatibles con Excel en español (<code className="font-mono text-xs text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">clientes.csv</code>, <code className="font-mono text-xs text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">facturas.csv</code> y <code className="font-mono text-xs text-slate-800 bg-slate-100 px-1.5 py-0.5 rounded">pagos.csv</code>) directamente en tu disco duro.
               </p>
             </div>
 

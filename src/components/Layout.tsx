@@ -97,14 +97,14 @@ export function Layout({
         {/* Brand Header */}
         <div className="h-16 px-4 flex items-center gap-2.5 border-b border-slate-200 shrink-0">
           <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm tracking-tight shrink-0">
-            KC
+            FC
           </div>
           <span
             className={`text-base font-bold tracking-tight text-slate-900 whitespace-nowrap transition-opacity duration-150 ${
               sidebarExpanded ? 'opacity-100' : 'opacity-0 pointer-events-none'
             }`}
           >
-            KipuCobro
+            FactuControl
           </span>
         </div>
 
@@ -234,9 +234,9 @@ export function Layout({
             <div className="h-16 px-5 flex items-center justify-between border-b border-slate-200">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center font-bold text-sm">
-                  KC
+                  FC
                 </div>
-                <span className="text-base font-bold text-slate-900">KipuCobro</span>
+                <span className="text-base font-bold text-slate-900">FactuControl</span>
               </div>
               <button
                 type="button"

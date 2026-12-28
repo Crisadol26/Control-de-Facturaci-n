@@ -104,10 +104,10 @@ export function SettingsView({
     const payload: AppBackupPayload = {
       version: '3.0',
       exportedAt: new Date().toISOString(),
-      app: 'KipuCobro',
+      app: 'FactuControl',
       data,
     };
-    const fileName = `respaldo_kipucobro_${getTodayISO()}.json`;
+    const fileName = `respaldo_factucontrol_${getTodayISO()}.json`;
     downloadTextFile(
       fileName,
       JSON.stringify(payload, null, 2),
@@ -134,7 +134,7 @@ export function SettingsView({
         !Array.isArray(snapshot.facturas) ||
         !Array.isArray(snapshot.pagos)
       ) {
-        setErrorMsg('El archivo JSON no tiene una estructura válida de respaldo KipuCobro.');
+        setErrorMsg('El archivo JSON no tiene una estructura válida de respaldo FactuControl.');
         return;
       }
 
@@ -265,7 +265,7 @@ export function SettingsView({
                 onChange={(e) =>
                   setEmpresaForm((prev) => ({ ...prev, razon_social: e.target.value }))
                 }
-                placeholder="Ej. Soluciones Industriales Kipu S.A.C."
+                placeholder="Ej. Soluciones Industriales del Pacífico S.A.C."
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600"
               />
             </div>

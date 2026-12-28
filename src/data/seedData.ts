@@ -586,11 +586,11 @@ export function buildSeedData(todayISO: string = getTodayISO()): AppDataSnapshot
   ];
 
   const empresaConfig: EmpresaConfig = {
-    razon_social: 'Soluciones Industriales Kipu S.A.C.',
+    razon_social: 'Soluciones Industriales del Pacífico S.A.C.',
     ruc: '20609451280',
     direccion: 'Av. Javier Prado Este 4200, Of. 602, Surco - Lima',
     telefono: '+51 987 654 321',
-    correo: 'facturacion@kipusoluciones.pe',
+    correo: 'facturacion@solucionespacifico.pe',
     tipo_cambio_defecto: 3.75,
   };
 
